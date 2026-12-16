@@ -226,6 +226,46 @@ def test_check_leakage_unknown_columns():
     assert err.value.code == "COLUMN_NOT_FOUND"
 
 
+def test_check_leakage_missingness_proxy_flags_outcome_tracked_nulls():
+    df = credit_frame(300).drop(columns=LEAKS)
+    # Missing whenever default == 0, populated with repeated values when default == 1
+    df["note_code"] = pd.Series(
+        [f"c_{i % 5}" if d == 1 else None for i, d in enumerate(df["default"])],
+        index=df.index,
+    )
+    report = check_leakage(df, "default", time_column="application_date")
+    miss = [f for f in report.findings if f.code == "missingness_proxy"]
+    assert len(miss) == 1
+    assert miss[0].column == "note_code"
+    assert miss[0].severity == "error"
+    assert "missingness_proxy" in report.to_dict()["checks_run"]
+    assert "note_code" in report.columns_to_drop
+
+    # Moderate missingness correlation (AUC between proxy_warning and proxy_error) -> warning
+    rng = np.random.default_rng(123)
+    df_warn = credit_frame(400).drop(columns=LEAKS)
+    flip = rng.random(len(df_warn)) < 0.04
+    is_missing = np.where(flip, df_warn["default"] == 1, df_warn["default"] == 0)
+    df_warn["follow_up_code"] = pd.Series(
+        [None if m else f"f_{i % 5}" for i, m in enumerate(is_missing)],
+        index=df_warn.index,
+    )
+    warn_report = check_leakage(df_warn, "default", time_column="application_date")
+    warn_miss = [f for f in warn_report.findings if f.code == "missingness_proxy"]
+    assert len(warn_miss) == 1
+    assert warn_miss[0].column == "follow_up_code"
+    assert warn_miss[0].severity == "warning"
+
+    # Columns with random/uncorrelated missingness are not flagged
+    df_ok = credit_frame(300).drop(columns=LEAKS)
+    df_ok["optional_note"] = pd.Series(
+        ["ok" if r < 0.5 else None for r in rng.random(len(df_ok))],
+        index=df_ok.index,
+    )
+    ok_report = check_leakage(df_ok, "default", time_column="application_date")
+    assert ok_report.ok and ok_report.findings == []
+
+
 # ------------------------------------------------------------- experiment
 
 

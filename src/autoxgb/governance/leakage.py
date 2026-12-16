@@ -34,6 +34,7 @@ LIMITATIONS = (
 CHECKS = (
     "target_copy",
     "target_proxy",
+    "missingness_proxy",
     "future_dated_column",
     "time_proxy",
     "missing_time_column",
@@ -300,6 +301,24 @@ def check_leakage(
                 value=round(strength, 4),
                 threshold=proxy_error if severity == "error" else proxy_warning,
             )
+
+        if _is_binary(y) and x.isna().any():
+            miss_auc = _single_column_auc(x.isna(), y)
+            if miss_auc is not None and miss_auc >= proxy_warning:
+                miss_severity: Severity = "error" if miss_auc >= proxy_error else "warning"
+                add(
+                    "missingness_proxy",
+                    miss_severity,
+                    col,
+                    f"{name!r} missingness alone separates the target almost perfectly "
+                    f"(single_column_auc = {miss_auc:.3f})",
+                    "Check whether missingness depends on the outcome; drop the column if "
+                    "it is only populated after the event",
+                    measure="single_column_auc",
+                    value=round(miss_auc, 4),
+                    threshold=proxy_error if miss_severity == "error" else proxy_warning,
+                    missing_rate=round(float(x.isna().mean()), 4),
+                )
 
         # --- time
         dates = _parse_dates(x) if _DATE_NAME.search(name) or is_dt(x) else None

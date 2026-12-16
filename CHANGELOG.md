@@ -17,6 +17,9 @@ package and the command stay `autoxgb`.
 
 ### Added
 
+- Pre-fit `missingness_proxy` leakage check in `autoxgb.governance.check_leakage`
+  to flag columns whose missingness indicator separates a binary target above
+  `proxy_warning` / `proxy_error` (#132).
 - Governed experiments for agent-driven modelling (`autoxgb.governance`): an
   append-only JSON-lines ledger that counts every fit, trial and leakage check
   with a data fingerprint, feature list and metrics; a sealed out-of-time holdout
